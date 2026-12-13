@@ -413,6 +413,12 @@ end
 _maybe_convert(x, ::Nothing) = x
 _maybe_convert(x, ::Type{C}) where {C} = convert(C, x)
 _difference(a, b, C) = _maybe_convert(a, C) - _maybe_convert(b, C)
+# Keep the exact binary value of a floating bound until after local subtraction.
+function _difference(a::Union{Float16, Float32, Float64}, b::Rational, C)
+    isfinite(a) || return _maybe_convert(a, C) - _maybe_convert(b, C)
+    return _maybe_convert(Rational{BigInt}(a) - Rational{BigInt}(b), C)
+end
+_difference(a::Rational, b::Union{Float16, Float32, Float64}, C) = -_difference(b, a, C)
 const _ExactTime = Union{
     Integer, Rational, ForwardDiff.Dual{<:Any, <:Union{Integer, Rational}},
 }

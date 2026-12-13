@@ -826,6 +826,15 @@ struct QuadraticSpline{
     end
 end
 
+# The collocation matrix is dimensionless. Keep units off its LU factors.
+function _quadratic_spline_solve(A, rhs)
+    T = eltype(rhs)
+    isconcretetype(T) || return A \ rhs
+    scale = oneunit(T)
+    typeof(scale) === typeof(one(scale)) && return A \ rhs
+    return (A \ (rhs ./ scale)) .* scale
+end
+
 Base.@constprop :aggressive function QuadraticSpline(
         u::AbstractVector{<:Number}, t; extrapolation::ExtrapolationType.T = ExtrapolationType.None,
         extrapolation_left::ExtrapolationType.T = ExtrapolationType.None,
@@ -846,7 +855,7 @@ Base.@constprop :aggressive function QuadraticSpline(
     k, A = quadratic_spline_params(t, sc)
     # `reshape`, not plain `u`: `\` on a raw Symbolics.Arr silently returns an unevaluated
     # symbolic term instead of actually solving.
-    c = vec(A \ reshape(u, :, 1))
+    c = vec(_quadratic_spline_solve(A, reshape(u, :, 1)))
 
     p = QuadraticSplineParameterCache(u, t, k, c, cache_parameters)
     A = QuadraticSpline(
@@ -884,7 +893,7 @@ Base.@constprop :aggressive function QuadraticSpline(
 
     # Assuming u contains arrays of equal shape
     for j in eachindex(eltype_c_prototype)
-        c_dim = A \ [u_[j] for u_ in u]
+        c_dim = _quadratic_spline_solve(A, [u_[j] for u_ in u])
         for (i, c_dim_) in enumerate(c_dim)
             c[i][j] = c_dim_
         end
@@ -922,7 +931,7 @@ Base.@constprop :aggressive function QuadraticSpline(
     k, A = quadratic_spline_params(t, sc)
 
     u_reshaped = reshape(u, prod(size(u)[1:(end - 1)]), :)
-    c = (A \ u_reshaped')'
+    c = _quadratic_spline_solve(A, u_reshaped')'
     c = reshape(collect(c), size(u)...)
 
     p = QuadraticSplineParameterCache(u, t, k, c, cache_parameters)

@@ -1464,6 +1464,29 @@ end
     @test @inferred(output_dim(A)) == 2
     @test @inferred(output_size(A)) == (4, 3)
 
+    @testset "QuadraticSpline mixed bounds and unitful samples" begin
+        for cache_parameters in (false, true)
+            t0 = Int64(1_700_000_000) // 1
+            t = [t0 + 1 // 10_000_000, t0 + 4 // 10_000_000]
+            A = QuadraticSpline([2.0, 2.0], t; cache_parameters)
+            x = nextfloat(Float64(t0))
+            area = 2 * (2.0^-22 - 1.0e-7)
+            @test DataInterpolations.integral(A, x) ≈ area
+            @test DataInterpolations.integral(A, x, first(t)) ≈ -area
+            @test DataInterpolations.integral(A, x, last(t)) ≈ 2 * (4.0e-7 - 2.0^-22)
+
+            t = [0.0, 0.25, 2.0, 4.0]
+            u = (2 .* t .^ 2 .+ 3) .* u"m"
+            for s in (1.0, 1.0u"s"), samples in (u, reshape(u, 1, :), [[v] for v in u])
+                @testset "Sample storage $(typeof(samples)), time scale $s" begin
+                    B = QuadraticSpline(samples, t .* s; cache_parameters)
+                    @test only(B(3s)) ≈ 21u"m"
+                    @test only(DataInterpolations.integral(B, 0s, 3s)) ≈ 27u"m" * s
+                end
+            end
+        end
+    end
+
     @testset "Integral on a non-uniform grid" begin
         # A quadratic polynomial is reproduced exactly by the spline
         f = x -> 1 + 2x - 3x^2
